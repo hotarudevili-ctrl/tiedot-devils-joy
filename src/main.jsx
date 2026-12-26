@@ -68,7 +68,7 @@ function App() {
   }
   async function authenticate(e){
     e.preventDefault();setBusy(true);setNotice('');
-    const fn=authMode==='in'?supabase.auth.signInWithPassword({email,password}):supabase.auth.signUp({email,password});
+    const fn=authMode==='in'?supabase.auth.signInWithPassword({email,password}):supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}});
     const {error}=await fn;setBusy(false);
     setNotice(error?error.message:(authMode==='in'?'Đăng nhập thành công.':'Đã gửi email xác nhận nếu dự án yêu cầu.'));
     if(!error)setAuthOpen(false);
