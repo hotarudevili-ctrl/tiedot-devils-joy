@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2, ImagePlus } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
+import BackupManager from './BackupManager';
 import './style.css';
 
 const sections = [
@@ -135,7 +136,7 @@ function App() {
     </aside>
     {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Đóng menu"/>}
     <main className="main">
-      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account">{session?<><span className="user-email">{session.user.email}</span>{owner&&<span className="owner-label">OWNER</span>}<button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
+      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account"><BackupManager supabase={supabase} owner={owner}/>{session?<><span className="user-email">{session.user.email}</span>{owner&&<span className="owner-label">OWNER</span>}<button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
       <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {active.label}</h1><p>{active.subtitle}. Một nơi để lưu giữ mọi mảnh ghép của thế giới.</p><div className="hero-rule"/></section>
       {!isSupabaseConfigured&&<div className="notice warning">Cần cấu hình biến môi trường Supabase trước khi dữ liệu trực tuyến hoạt động.</div>}
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
