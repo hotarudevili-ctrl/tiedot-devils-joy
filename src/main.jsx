@@ -100,7 +100,7 @@ function App() {
   function startEdit(item){setDraft(item);setAvatarFile(null);setAvatarPreview(item.avatar_url||'');const p=item.profile||{};setCharacterExtra({age:p.age||'',clan:p.clan||'',rank:p.rank||'',demon_lineage:p.demon_lineage||'',celestial_lineage:p.celestial_lineage||'',relationships:Array.isArray(p.relationships)?p.relationships:[],powers:Array.isArray(p.powers)?p.powers:[],appearance:p.appearance||'',personality:p.personality||'',biography:p.biography||''});setEditor(true);}
   async function saveItem(e){
     e.preventDefault();setBusy(true);
-    const payload={...draft};delete payload.id;delete payload.created_at;delete payload.updated_at;
+    const payload={...draft};delete payload.id;delete payload.created_at;delete payload.updated_at;delete payload.origin;
     if(section==='characters'){payload.profile={...(draft.profile||{}),...characterExtra,relationships:characterExtra.relationships.filter(r=>(r.name||'').trim()||(r.relation||'').trim()||(r.description||'').trim()),powers:characterExtra.powers.filter(p=>(p.name||'').trim()||(p.description||'').trim())};}
     let savedId=draft.id;
     let saveResult;
