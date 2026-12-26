@@ -39,20 +39,32 @@ function App() {
 
   useEffect(()=>{
     if(!supabase) return;
+    let active=true;
     const syncOwner=async(currentSession)=>{
-      if(!currentSession){setIsOwner(false);return;}
+      if(!currentSession){if(active)setIsOwner(false);return;}
       const {data,error}=await supabase.rpc('is_site_owner');
-      setIsOwner(!error && data===true);
+      if(!active)return;
+      if(error){
+        setIsOwner(false);
+        setNotice('Không kiểm tra được quyền Owner: '+error.message);
+        return;
+      }
+      setIsOwner(data===true);
+      if(data!==true)setNotice('Bạn đã đăng nhập nhưng hệ thống chưa nhận diện quyền Owner. Hãy tải lại trang sau khi kiểm tra cấu hình.');
     };
-    supabase.auth.getSession().then(({data})=>{
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!active)return;
+      if(error){setNotice('Không đọc được phiên đăng nhập: '+error.message);return;}
       setSession(data.session);
       syncOwner(data.session);
     });
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{
+      if(!active)return;
       setSession(s);
-      syncOwner(s);
+      // Run the RPC after the auth callback has returned to avoid holding the auth lock.
+      Promise.resolve().then(()=>syncOwner(s));
     });
-    return ()=>subscription.unsubscribe();
+    return ()=>{active=false;subscription.unsubscribe();};
   },[]);
   useEffect(()=>{loadItems();setSelected(null);},[section]);
   useEffect(()=>{if(selected)loadComments(selected.id);},[selected]);
@@ -100,7 +112,7 @@ function App() {
     </aside>
     {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Đóng menu"/>}
     <main className="main">
-      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account">{session?<><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
+      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account">{session?<><span className="user-email">{session.user.email}</span>{owner&&<span className="owner-label">OWNER</span>}<button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
       <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {active.label}</h1><p>{active.subtitle}. Một nơi để lưu giữ mọi mảnh ghép của thế giới.</p><div className="hero-rule"/></section>
       {!isSupabaseConfigured&&<div className="notice warning">Cần cấu hình biến môi trường Supabase trước khi dữ liệu trực tuyến hoạt động.</div>}
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
