@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2 } from 'lucide-react';
+import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2, ImagePlus } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
 import './style.css';
 
@@ -35,6 +35,8 @@ function App() {
   const [notice,setNotice]=useState('');
   const [editor,setEditor]=useState(false);
   const [draft,setDraft]=useState({});
+  const [avatarFile,setAvatarFile]=useState(null);
+  const [avatarPreview,setAvatarPreview]=useState('');
   const [characterExtra,setCharacterExtra]=useState({age:'',clan:'',rank:'',demon_lineage:'',celestial_lineage:'',relationships:[],powers:[],appearance:'',personality:'',biography:''});
   const [comments,setComments]=useState([]);
   const [comment,setComment]=useState('');
@@ -94,17 +96,29 @@ function App() {
     if(!error)setAuthOpen(false);
   }
   async function signOut(){await supabase.auth.signOut();setSession(null);setNotice('Bạn đã đăng xuất.');}
-  function startNew(){setDraft({});setCharacterExtra({age:'',clan:'',rank:'',demon_lineage:'',celestial_lineage:'',relationships:[],powers:[],appearance:'',personality:'',biography:''});setEditor(true);}
-  function startEdit(item){setDraft(item);const p=item.profile||{};setCharacterExtra({age:p.age||'',clan:p.clan||'',rank:p.rank||'',demon_lineage:p.demon_lineage||'',celestial_lineage:p.celestial_lineage||'',relationships:Array.isArray(p.relationships)?p.relationships:[],powers:Array.isArray(p.powers)?p.powers:[],appearance:p.appearance||'',personality:p.personality||'',biography:p.biography||''});setEditor(true);}
+  function startNew(){setDraft({});setAvatarFile(null);setAvatarPreview('');setCharacterExtra({age:'',clan:'',rank:'',demon_lineage:'',celestial_lineage:'',relationships:[],powers:[],appearance:'',personality:'',biography:''});setEditor(true);}
+  function startEdit(item){setDraft(item);setAvatarFile(null);setAvatarPreview(item.avatar_url||'');const p=item.profile||{};setCharacterExtra({age:p.age||'',clan:p.clan||'',rank:p.rank||'',demon_lineage:p.demon_lineage||'',celestial_lineage:p.celestial_lineage||'',relationships:Array.isArray(p.relationships)?p.relationships:[],powers:Array.isArray(p.powers)?p.powers:[],appearance:p.appearance||'',personality:p.personality||'',biography:p.biography||''});setEditor(true);}
   async function saveItem(e){
     e.preventDefault();setBusy(true);
     const payload={...draft};delete payload.id;delete payload.created_at;delete payload.updated_at;
     if(section==='characters'){payload.profile={...(draft.profile||{}),...characterExtra,relationships:characterExtra.relationships.filter(r=>(r.name||'').trim()||(r.relation||'').trim()||(r.description||'').trim()),powers:characterExtra.powers.filter(p=>(p.name||'').trim()||(p.description||'').trim())};}
-    const query=draft.id?supabase.from(active.table).update(payload).eq('id',draft.id):supabase.from(active.table).insert(payload);
-    const {error}=await query;setBusy(false);
-    if(error){setNotice(error.message);return;}
-    setEditor(false);setNotice('Đã lưu thay đổi.');await loadItems();if(section==='origins')await loadOrigins();
-    if(selected?.id===draft.id){const {data}=await supabase.from(active.table).select('*').eq('id',draft.id).single();setSelected(data);}
+    let savedId=draft.id;
+    let saveResult;
+    if(draft.id) saveResult=await supabase.from(active.table).update(payload).eq('id',draft.id).select().single();
+    else saveResult=await supabase.from(active.table).insert(payload).select().single();
+    if(saveResult.error){setBusy(false);setNotice(saveResult.error.message);return;}
+    savedId=saveResult.data?.id||savedId;
+    if(section==='characters'&&avatarFile&&savedId){
+      const extension=avatarFile.type==='image/png'?'png':avatarFile.type==='image/webp'?'webp':avatarFile.type==='image/gif'?'gif':'jpg';
+      const filePath=`${savedId}/card-${Date.now()}.${extension}`;
+      const {error:uploadError}=await supabase.storage.from('character-cards').upload(filePath,avatarFile,{upsert:true,contentType:avatarFile.type,cacheControl:'3600'});
+      if(uploadError){setBusy(false);setNotice('Hồ sơ đã lưu nhưng ảnh chưa tải lên được: '+uploadError.message);await loadItems();return;}
+      const {data:publicData}=supabase.storage.from('character-cards').getPublicUrl(filePath);
+      const {error:imageError}=await supabase.from('characters').update({avatar_url:publicData.publicUrl}).eq('id',savedId);
+      if(imageError){setBusy(false);setNotice('Ảnh đã tải lên nhưng chưa liên kết được với hồ sơ: '+imageError.message);return;}
+    }
+    setBusy(false);setEditor(false);setAvatarFile(null);setNotice('Đã lưu thay đổi.');await loadItems();if(section==='origins')await loadOrigins();
+    if(selected?.id===savedId){const {data}=await supabase.from(active.table).select(section==='characters'?'*, origin:origins(name,category)':'*').eq('id',savedId).single();setSelected(data);}
   }
   async function addComment(e){
     e.preventDefault();if(!comment.trim()||!session)return;
@@ -127,9 +141,9 @@ function App() {
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
       <div className="toolbar"><div className="toolbar-filters"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{section==='characters'&&<select className="origin-filter" value={originFilter} onChange={e=>setOriginFilter(e.target.value)}><option value="all">Tất cả xuất thân</option><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}</div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
       <div className="content-grid"><section className="list-panel"><div className="panel-heading"><div><span className="eyebrow">CATALOGUE</span><h2>{active.label}</h2></div><span className="count">{filtered.length} mục</span></div>
-        {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}><span className="item-symbol"><Sparkles size={16}/></span><span className="item-copy"><b>{item.name||item.title}</b><small>{section==='characters'?(item.origin?.name||item.title||item.summary||'Chưa phân nhóm xuất thân'):item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
+        {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}>{section==='characters'&&item.avatar_url?<img className="character-thumb" src={item.avatar_url} alt=""/>:<span className="item-symbol"><Sparkles size={16}/></span>}<span className="item-copy"><b>{item.name||item.title}</b><small>{section==='characters'?(item.origin?.name||item.title||item.summary||'Chưa phân nhóm xuất thân'):item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
       </section>
-      <section className="detail-panel">{selected?<><div className="detail-top"><span className="eyebrow">ARCHIVE ENTRY</span>{owner&&<button className="text-btn" onClick={()=>startEdit(selected)}>Chỉnh sửa</button>}</div><h2>{selected.name||selected.title}</h2>{selected.title&&selected.name&&<h3>{selected.title}</h3>}<p className="detail-description">{selected.summary||selected.description||selected.content||'Chưa có nội dung được ghi chép.'}</p>
+      <section className="detail-panel">{selected?<><div className="detail-top"><span className="eyebrow">ARCHIVE ENTRY</span>{owner&&<button className="text-btn" onClick={()=>startEdit(selected)}>Chỉnh sửa</button>}</div>{section==='characters'&&selected.avatar_url&&<img className="character-card-image" src={selected.avatar_url} alt={selected.name||'Thẻ nhân vật'}/>}<h2>{selected.name||selected.title}</h2>{selected.title&&selected.name&&<h3>{selected.title}</h3>}<p className="detail-description">{selected.summary||selected.description||selected.content||'Chưa có nội dung được ghi chép.'}</p>
         {section==='characters'&&selected.origin&&<div className="origin-chip"><Globe2 size={14}/> Xuất thân: <b>{selected.origin.name}</b><small>{selected.origin.category}</small></div>}
         {section==='origins'&&<div className="profile-block"><h4>PHÂN LOẠI</h4><p>{selected.category||'Chưa phân loại'}</p></div>}
         {section==='characters'&&selected.profile&&<div className="profile-sections">
@@ -146,6 +160,14 @@ function App() {
     {editor&&<div className="modal-backdrop"><form className="modal editor-modal" onSubmit={saveItem}><button type="button" className="modal-close" onClick={()=>setEditor(false)}>×</button><span className="eyebrow">OWNER WORKSPACE</span><h2>{draft.id?'Chỉnh sửa hồ sơ':'Tạo mục mới'}</h2>{(fields[active.table]||[]).map(f=><label key={f.key}>{f.label}{f.key==='content'?<textarea rows="7" value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>:<input required={f.required} value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>}</label>)}
       {section==='origins'&&<div className="character-editor"><div className="form-divider">NHÓM XUẤT THÂN</div><label>Phân loại<select value={draft.category||'other'} onChange={e=>setDraft({...draft,category:e.target.value})}><option value="universe">Vũ trụ / Thế giới</option><option value="royal_family">Hoàng gia / Gia tộc</option><option value="realm">Cõi / Giới</option><option value="organization">Tổ chức</option><option value="other">Khác</option></select></label><label>Nhóm cha (không bắt buộc)<select value={draft.parent_id||''} onChange={e=>setDraft({...draft,parent_id:e.target.value||null})}><option value="">Không có</option>{origins.filter(o=>o.id!==draft.id).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label></div>}
       {section==='characters'&&<div className="character-editor">
+        <div className="form-divider">THẺ NHÂN VẬT</div>
+        <div className="avatar-uploader">
+          {avatarPreview?<img src={avatarPreview} alt="Xem trước thẻ nhân vật"/>:<div className="avatar-placeholder"><ImagePlus size={28}/><span>Chưa có ảnh thẻ</span></div>}
+          <div className="avatar-upload-copy"><b>Ảnh đại diện / thẻ nhân vật</b><small>Ảnh sẽ hiển thị trong danh sách và đầu hồ sơ. PNG, JPG, WEBP hoặc GIF · tối đa 8 MB.</small>
+          <label className="upload-trigger">Chọn ảnh<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>8*1024*1024){setNotice('Ảnh vượt quá giới hạn 8 MB.');e.target.value='';return;}if(!file.type.startsWith('image/')){setNotice('Vui lòng chọn tệp hình ảnh.');e.target.value='';return;}setAvatarFile(file);setAvatarPreview(URL.createObjectURL(file));}}/></label>
+          {avatarPreview&&<button type="button" className="text-btn danger-text" onClick={()=>{setAvatarFile(null);setAvatarPreview('');setDraft({...draft,avatar_url:null});}}>Bỏ ảnh</button>}
+          </div>
+        </div>
         <div className="form-divider">THÔNG TIN NHÂN VẬT</div>
         <label>Nơi xuất thân<select value={draft.origin_id||''} onChange={e=>setDraft({...draft,origin_id:e.target.value||null})}><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select><small className="field-hint">Chưa có nhóm phù hợp? Tạo nhóm trong mục “Xuất thân” trước nhé.</small></label>
         <div className="form-two"><label>Tuổi<input value={characterExtra.age} onChange={e=>setCharacterExtra({...characterExtra,age:e.target.value})} placeholder="Ví dụ: 12 tuổi"/></label><label>Gia tộc<input value={characterExtra.clan} onChange={e=>setCharacterExtra({...characterExtra,clan:e.target.value})} placeholder="Tên gia tộc"/></label></div>
