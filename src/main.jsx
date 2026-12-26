@@ -31,6 +31,7 @@ function App() {
   const [notice,setNotice]=useState('');
   const [editor,setEditor]=useState(false);
   const [draft,setDraft]=useState({});
+  const [characterExtra,setCharacterExtra]=useState({age:'',clan:'',rank:'',demon_lineage:'',celestial_lineage:'',relationships:[],powers:[],appearance:'',personality:'',biography:''});
   const [comments,setComments]=useState([]);
   const [comment,setComment]=useState('');
   const [mobileNav,setMobileNav]=useState(false);
@@ -86,11 +87,12 @@ function App() {
     if(!error)setAuthOpen(false);
   }
   async function signOut(){await supabase.auth.signOut();setSession(null);setNotice('Bạn đã đăng xuất.');}
-  function startNew(){setDraft({});setEditor(true);}
-  function startEdit(item){setDraft(item);setEditor(true);}
+  function startNew(){setDraft({});setCharacterExtra({age:'',clan:'',rank:'',demon_lineage:'',celestial_lineage:'',relationships:[],powers:[],appearance:'',personality:'',biography:''});setEditor(true);}
+  function startEdit(item){setDraft(item);const p=item.profile||{};setCharacterExtra({age:p.age||'',clan:p.clan||'',rank:p.rank||'',demon_lineage:p.demon_lineage||'',celestial_lineage:p.celestial_lineage||'',relationships:Array.isArray(p.relationships)?p.relationships:[],powers:Array.isArray(p.powers)?p.powers:[],appearance:p.appearance||'',personality:p.personality||'',biography:p.biography||''});setEditor(true);}
   async function saveItem(e){
     e.preventDefault();setBusy(true);
     const payload={...draft};delete payload.id;delete payload.created_at;delete payload.updated_at;
+    if(section==='characters'){payload.profile={...(draft.profile||{}),...characterExtra,relationships:characterExtra.relationships.filter(r=>(r.name||'').trim()||(r.relation||'').trim()||(r.description||'').trim()),powers:characterExtra.powers.filter(p=>(p.name||'').trim()||(p.description||'').trim())};}
     const query=draft.id?supabase.from(active.table).update(payload).eq('id',draft.id):supabase.from(active.table).insert(payload);
     const {error}=await query;setBusy(false);
     if(error){setNotice(error.message);return;}
