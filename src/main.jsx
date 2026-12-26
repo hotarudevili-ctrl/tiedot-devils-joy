@@ -22,6 +22,7 @@ function App() {
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState('');
   const [session,setSession]=useState(null);
+  const [isOwner,setIsOwner]=useState(false);
   const [authOpen,setAuthOpen]=useState(false);
   const [authMode,setAuthMode]=useState('in');
   const [email,setEmail]=useState('');
@@ -34,12 +35,23 @@ function App() {
   const [comment,setComment]=useState('');
   const [mobileNav,setMobileNav]=useState(false);
   const active=sections.find(s=>s.id===section) || sections[0];
-  const owner=session?.user?.app_metadata?.role==='owner';
+  const owner=isOwner;
 
   useEffect(()=>{
     if(!supabase) return;
-    supabase.auth.getSession().then(({data})=>setSession(data.session));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s));
+    const syncOwner=async(currentSession)=>{
+      if(!currentSession){setIsOwner(false);return;}
+      const {data,error}=await supabase.rpc('is_site_owner');
+      setIsOwner(!error && data===true);
+    };
+    supabase.auth.getSession().then(({data})=>{
+      setSession(data.session);
+      syncOwner(data.session);
+    });
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>{
+      setSession(s);
+      syncOwner(s);
+    });
     return ()=>subscription.unsubscribe();
   },[]);
   useEffect(()=>{loadItems();setSelected(null);},[section]);
