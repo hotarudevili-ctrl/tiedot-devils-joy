@@ -1,0 +1,106 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight } from 'lucide-react';
+import { supabase, isSupabaseConfigured } from './supabase';
+import './style.css';
+
+const sections = [
+  { id: 'characters', label: 'Nhân vật', icon: Users, table: 'characters', subtitle: 'Những linh hồn làm nên câu chuyện' },
+  { id: 'factions', label: 'Thế lực', icon: Shield, table: 'factions', subtitle: 'Gia tộc, tổ chức và những thế lực' },
+  { id: 'locations', label: 'Địa điểm', icon: Map, table: 'locations', subtitle: 'Những vùng đất của các thế giới' },
+  { id: 'lore', label: 'Tư liệu', icon: BookOpen, table: 'lore_entries', subtitle: 'Lịch sử, bí mật và truyền thuyết' },
+];
+const fields = {
+  characters: [{key:'name',label:'Tên nhân vật',required:true},{key:'title',label:'Danh hiệu'},{key:'summary',label:'Tóm tắt'}],
+  factions: [{key:'name',label:'Tên thế lực',required:true},{key:'description',label:'Mô tả'}],
+  locations: [{key:'name',label:'Tên địa điểm',required:true},{key:'region',label:'Khu vực'},{key:'description',label:'Mô tả'}],
+  lore_entries: [{key:'title',label:'Tiêu đề',required:true},{key:'category',label:'Thể loại'},{key:'content',label:'Nội dung'}],
+};
+function App() {
+  const [section,setSection]=useState('characters');
+  const [items,setItems]=useState([]);
+  const [selected,setSelected]=useState(null);
+  const [search,setSearch]=useState('');
+  const [session,setSession]=useState(null);
+  const [authOpen,setAuthOpen]=useState(false);
+  const [authMode,setAuthMode]=useState('in');
+  const [email,setEmail]=useState('');
+  const [password,setPassword]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [editor,setEditor]=useState(false);
+  const [draft,setDraft]=useState({});
+  const [comments,setComments]=useState([]);
+  const [comment,setComment]=useState('');
+  const [mobileNav,setMobileNav]=useState(false);
+  const active=sections.find(s=>s.id===section) || sections[0];
+  const owner=session?.user?.app_metadata?.role==='owner';
+
+  useEffect(()=>{
+    if(!supabase) return;
+    supabase.auth.getSession().then(({data})=>setSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s));
+    return ()=>subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{loadItems();setSelected(null);},[section]);
+  useEffect(()=>{if(selected)loadComments(selected.id);},[selected]);
+  async function loadItems(){
+    if(!supabase){setItems([]);return;}
+    const {data,error}=await supabase.from(active.table).select('*').order('created_at',{ascending:false});
+    if(error){setNotice(error.message);return;} setItems(data||[]);
+  }
+  async function loadComments(id){
+    if(!supabase)return;
+    const {data,error}=await supabase.from('comments').select('*').eq('target_type',section==='lore'?'lore':section.slice(0,-1)).eq('target_id',id).order('created_at',{ascending:true});
+    if(!error)setComments(data||[]);
+  }
+  async function authenticate(e){
+    e.preventDefault();setBusy(true);setNotice('');
+    const fn=authMode==='in'?supabase.auth.signInWithPassword({email,password}):supabase.auth.signUp({email,password});
+    const {error}=await fn;setBusy(false);
+    setNotice(error?error.message:(authMode==='in'?'Đăng nhập thành công.':'Đã gửi email xác nhận nếu dự án yêu cầu.'));
+    if(!error)setAuthOpen(false);
+  }
+  async function signOut(){await supabase.auth.signOut();setSession(null);setNotice('Bạn đã đăng xuất.');}
+  function startNew(){setDraft({});setEditor(true);}
+  function startEdit(item){setDraft(item);setEditor(true);}
+  async function saveItem(e){
+    e.preventDefault();setBusy(true);
+    const payload={...draft};delete payload.id;delete payload.created_at;delete payload.updated_at;
+    const query=draft.id?supabase.from(active.table).update(payload).eq('id',draft.id):supabase.from(active.table).insert(payload);
+    const {error}=await query;setBusy(false);
+    if(error){setNotice(error.message);return;}
+    setEditor(false);setNotice('Đã lưu thay đổi.');await loadItems();
+    if(selected?.id===draft.id){const {data}=await supabase.from(active.table).select('*').eq('id',draft.id).single();setSelected(data);}
+  }
+  async function addComment(e){
+    e.preventDefault();if(!comment.trim()||!session)return;
+    const {error}=await supabase.from('comments').insert({author_id:session.user.id,target_type:section==='lore'?'lore':section.slice(0,-1),target_id:selected.id,body:comment.trim()});
+    if(error){setNotice(error.message);return;}setComment('');loadComments(selected.id);
+  }
+  const filtered=useMemo(()=>items.filter(x=>(x.name||x.title||'').toLowerCase().includes(search.toLowerCase())),[items,search]);
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileNav?'open':''}`}>
+      <div className="brand"><div className="brand-mark"><Sparkles size={21}/></div><div><b>TIEDOT</b><small>DEVIL’S JOY ARCHIVE</small></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
+      <div className="world-label">WORLD DATABASE</div>
+      <nav>{sections.map(s=><button key={s.id} className={section===s.id?'nav-item active':'nav-item'} onClick={()=>{setSection(s.id);setMobileNav(false);}}><s.icon size={18}/><span>{s.label}</span><ChevronRight size={15}/></button>)}</nav>
+      <div className="sidebar-bottom"><div className="status-dot"/> <span>THE ARCHIVE IS OPEN</span><small>Version 1.0 · Devil’s Joy</small></div>
+    </aside>
+    {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Đóng menu"/>}
+    <main className="main">
+      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account">{session?<><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
+      <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {active.label}</h1><p>{active.subtitle}. Một nơi để lưu giữ mọi mảnh ghép của thế giới.</p><div className="hero-rule"/></section>
+      {!isSupabaseConfigured&&<div className="notice warning">Cần cấu hình biến môi trường Supabase trước khi dữ liệu trực tuyến hoạt động.</div>}
+      {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
+      <div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
+      <div className="content-grid"><section className="list-panel"><div className="panel-heading"><div><span className="eyebrow">CATALOGUE</span><h2>{active.label}</h2></div><span className="count">{filtered.length} mục</span></div>
+        {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}><span className="item-symbol"><Sparkles size={16}/></span><span className="item-copy"><b>{item.name||item.title}</b><small>{item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
+      </section>
+      <section className="detail-panel">{selected?<><div className="detail-top"><span className="eyebrow">ARCHIVE ENTRY</span>{owner&&<button className="text-btn" onClick={()=>startEdit(selected)}>Chỉnh sửa</button>}</div><h2>{selected.name||selected.title}</h2>{selected.title&&selected.name&&<h3>{selected.title}</h3>}<p className="detail-description">{selected.summary||selected.description||selected.content||'Chưa có nội dung được ghi chép.'}</p><div className="detail-meta"><span>Được lưu trong {active.label}</span><span>{selected.canon_status||'Tư liệu'}</span></div><div className="comments"><h3><MessageCircle size={17}/> Bình luận</h3>{comments.map(c=><div className="comment" key={c.id}>{c.body}</div>)}{session?<form onSubmit={addComment} className="comment-form"><input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Viết bình luận..." maxLength={5000}/><button className="primary-btn" type="submit">Gửi</button></form>:<p className="muted">Đăng nhập để tham gia bình luận.</p>}</div></>:<div className="detail-empty"><Sparkles size={28}/><h3>Chọn một mục để khám phá</h3><p>Hồ sơ và ghi chép chi tiết sẽ được hiển thị tại đây.</p></div>}</section></div>
+      <footer>© Tiedot · Devil’s Joy <span>Crafted as a home for stories</span></footer>
+    </main>
+    {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><form className="modal" onSubmit={authenticate} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setAuthOpen(false)}>×</button><span className="eyebrow">WELCOME TO TIEDOT</span><h2>{authMode==='in'?'Đăng nhập':'Tạo tài khoản'}</h2><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Mật khẩu<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary-btn full" disabled={busy}>{busy?'Đang xử lý...':authMode==='in'?'Đăng nhập':'Đăng ký'}</button><button type="button" className="text-btn switch" onClick={()=>setAuthMode(authMode==='in'?'up':'in')}>{authMode==='in'?'Chưa có tài khoản? Đăng ký':'Đã có tài khoản? Đăng nhập'}</button></form></div>}
+    {editor&&<div className="modal-backdrop"><form className="modal editor-modal" onSubmit={saveItem}><button type="button" className="modal-close" onClick={()=>setEditor(false)}>×</button><span className="eyebrow">OWNER WORKSPACE</span><h2>{draft.id?'Chỉnh sửa hồ sơ':'Tạo mục mới'}</h2>{(fields[active.table]||[]).map(f=><label key={f.key}>{f.label}{f.key==='content'?<textarea rows="7" value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>:<input required={f.required} value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>}</label>)}<button className="primary-btn full" disabled={busy}>{busy?'Đang lưu...':'Lưu hồ sơ'}</button></form></div>}
+  </div>;
+}
+createRoot(document.getElementById('root')).render(<App/>);
