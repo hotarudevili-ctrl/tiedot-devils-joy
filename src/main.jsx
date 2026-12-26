@@ -13,7 +13,7 @@ const sections = [
 ];
 const fields = {
   characters: [{key:'name',label:'Tên nhân vật',required:true},{key:'title',label:'Danh hiệu'},{key:'summary',label:'Tóm tắt'}],
-  origins: [{key:'name',label:'Tên nơi xuất thân',required:true},{key:'category',label:'Phân loại'},{key:'description',label:'Mô tả'}],
+  origins: [{key:'name',label:'Tên nơi xuất thân',required:true},{key:'description',label:'Mô tả'}],
   factions: [{key:'name',label:'Tên thế lực',required:true},{key:'description',label:'Mô tả'}],
   locations: [{key:'name',label:'Tên địa điểm',required:true},{key:'region',label:'Khu vực'},{key:'description',label:'Mô tả'}],
   lore_entries: [{key:'title',label:'Tiêu đề',required:true},{key:'category',label:'Thể loại'},{key:'content',label:'Nội dung'}],
@@ -22,6 +22,7 @@ function App() {
   const [section,setSection]=useState('characters');
   const [items,setItems]=useState([]);
   const [origins,setOrigins]=useState([]);
+  const [originFilter,setOriginFilter]=useState('all');
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState('');
   const [session,setSession]=useState(null);
@@ -110,7 +111,7 @@ function App() {
     const {error}=await supabase.from('comments').insert({author_id:session.user.id,target_type:section==='lore'?'lore':section.slice(0,-1),target_id:selected.id,body:comment.trim()});
     if(error){setNotice(error.message);return;}setComment('');loadComments(selected.id);
   }
-  const filtered=useMemo(()=>items.filter(x=>(x.name||x.title||'').toLowerCase().includes(search.toLowerCase())),[items,search]);
+  const filtered=useMemo(()=>items.filter(x=>(x.name||x.title||'').toLowerCase().includes(search.toLowerCase())&&(section!=='characters'||originFilter==='all'||x.origin_id===originFilter)),[items,search,section,originFilter]);
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav?'open':''}`}>
       <div className="brand"><div className="brand-mark"><Sparkles size={21}/></div><div><b>TIEDOT</b><small>DEVIL’S JOY ARCHIVE</small></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
@@ -124,7 +125,7 @@ function App() {
       <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {active.label}</h1><p>{active.subtitle}. Một nơi để lưu giữ mọi mảnh ghép của thế giới.</p><div className="hero-rule"/></section>
       {!isSupabaseConfigured&&<div className="notice warning">Cần cấu hình biến môi trường Supabase trước khi dữ liệu trực tuyến hoạt động.</div>}
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
-      <div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
+      <div className="toolbar"><div className="toolbar-filters"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{section==='characters'&&<select className="origin-filter" value={originFilter} onChange={e=>setOriginFilter(e.target.value)}><option value="all">Tất cả xuất thân</option><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}</div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
       <div className="content-grid"><section className="list-panel"><div className="panel-heading"><div><span className="eyebrow">CATALOGUE</span><h2>{active.label}</h2></div><span className="count">{filtered.length} mục</span></div>
         {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}><span className="item-symbol"><Sparkles size={16}/></span><span className="item-copy"><b>{item.name||item.title}</b><small>{section==='characters'?(item.origin?.name||item.title||item.summary||'Chưa phân nhóm xuất thân'):item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
       </section>
