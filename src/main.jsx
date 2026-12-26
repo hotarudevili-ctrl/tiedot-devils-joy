@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight } from 'lucide-react';
+import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
 import './style.css';
 
 const sections = [
   { id: 'characters', label: 'Nhân vật', icon: Users, table: 'characters', subtitle: 'Những linh hồn làm nên câu chuyện' },
+  { id: 'origins', label: 'Xuất thân', icon: Globe2, table: 'origins', subtitle: 'Thế giới, gia tộc và nơi các nhân vật bắt nguồn' },
   { id: 'factions', label: 'Thế lực', icon: Shield, table: 'factions', subtitle: 'Gia tộc, tổ chức và những thế lực' },
   { id: 'locations', label: 'Địa điểm', icon: Map, table: 'locations', subtitle: 'Những vùng đất của các thế giới' },
   { id: 'lore', label: 'Tư liệu', icon: BookOpen, table: 'lore_entries', subtitle: 'Lịch sử, bí mật và truyền thuyết' },
 ];
 const fields = {
   characters: [{key:'name',label:'Tên nhân vật',required:true},{key:'title',label:'Danh hiệu'},{key:'summary',label:'Tóm tắt'}],
+  origins: [{key:'name',label:'Tên nơi xuất thân',required:true},{key:'category',label:'Phân loại'},{key:'description',label:'Mô tả'}],
   factions: [{key:'name',label:'Tên thế lực',required:true},{key:'description',label:'Mô tả'}],
   locations: [{key:'name',label:'Tên địa điểm',required:true},{key:'region',label:'Khu vực'},{key:'description',label:'Mô tả'}],
   lore_entries: [{key:'title',label:'Tiêu đề',required:true},{key:'category',label:'Thể loại'},{key:'content',label:'Nội dung'}],
@@ -19,6 +21,7 @@ const fields = {
 function App() {
   const [section,setSection]=useState('characters');
   const [items,setItems]=useState([]);
+  const [origins,setOrigins]=useState([]);
   const [selected,setSelected]=useState(null);
   const [search,setSearch]=useState('');
   const [session,setSession]=useState(null);
@@ -68,14 +71,17 @@ function App() {
     return ()=>{active=false;subscription.unsubscribe();};
   },[]);
   useEffect(()=>{loadItems();setSelected(null);},[section]);
+  useEffect(()=>{loadOrigins();},[]);
   useEffect(()=>{if(selected)loadComments(selected.id);},[selected]);
   async function loadItems(){
     if(!supabase){setItems([]);return;}
-    const {data,error}=await supabase.from(active.table).select('*').order('created_at',{ascending:false});
+    const selection=section==='characters'?'*, origin:origins(name,category)': '*';
+    const {data,error}=await supabase.from(active.table).select(selection).order('created_at',{ascending:false});
     if(error){setNotice(error.message);return;} setItems(data||[]);
   }
+  async function loadOrigins(){if(!supabase)return;const {data,error}=await supabase.from('origins').select('id,name,category,parent_id').order('name');if(!error)setOrigins(data||[]);}
   async function loadComments(id){
-    if(!supabase)return;
+    if(!supabase||section==='origins')return;
     const {data,error}=await supabase.from('comments').select('*').eq('target_type',section==='lore'?'lore':section.slice(0,-1)).eq('target_id',id).order('created_at',{ascending:true});
     if(!error)setComments(data||[]);
   }
@@ -96,7 +102,7 @@ function App() {
     const query=draft.id?supabase.from(active.table).update(payload).eq('id',draft.id):supabase.from(active.table).insert(payload);
     const {error}=await query;setBusy(false);
     if(error){setNotice(error.message);return;}
-    setEditor(false);setNotice('Đã lưu thay đổi.');await loadItems();
+    setEditor(false);setNotice('Đã lưu thay đổi.');await loadItems();if(section==='origins')await loadOrigins();
     if(selected?.id===draft.id){const {data}=await supabase.from(active.table).select('*').eq('id',draft.id).single();setSelected(data);}
   }
   async function addComment(e){
@@ -120,9 +126,11 @@ function App() {
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
       <div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
       <div className="content-grid"><section className="list-panel"><div className="panel-heading"><div><span className="eyebrow">CATALOGUE</span><h2>{active.label}</h2></div><span className="count">{filtered.length} mục</span></div>
-        {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}><span className="item-symbol"><Sparkles size={16}/></span><span className="item-copy"><b>{item.name||item.title}</b><small>{item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
+        {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}><span className="item-symbol"><Sparkles size={16}/></span><span className="item-copy"><b>{item.name||item.title}</b><small>{section==='characters'?(item.origin?.name||item.title||item.summary||'Chưa phân nhóm xuất thân'):item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
       </section>
       <section className="detail-panel">{selected?<><div className="detail-top"><span className="eyebrow">ARCHIVE ENTRY</span>{owner&&<button className="text-btn" onClick={()=>startEdit(selected)}>Chỉnh sửa</button>}</div><h2>{selected.name||selected.title}</h2>{selected.title&&selected.name&&<h3>{selected.title}</h3>}<p className="detail-description">{selected.summary||selected.description||selected.content||'Chưa có nội dung được ghi chép.'}</p>
+        {section==='characters'&&selected.origin&&<div className="origin-chip"><Globe2 size={14}/> Xuất thân: <b>{selected.origin.name}</b><small>{selected.origin.category}</small></div>}
+        {section==='origins'&&<div className="profile-block"><h4>PHÂN LOẠI</h4><p>{selected.category||'Chưa phân loại'}</p></div>}
         {section==='characters'&&selected.profile&&<div className="profile-sections">
           <div className="profile-facts">{[['Tuổi',selected.profile.age],['Gia tộc',selected.profile.clan],['Tước vị / Chức vụ',selected.profile.rank],['Dòng dõi ma linh',selected.profile.demon_lineage],['Dòng dõi thiên linh',selected.profile.celestial_lineage]].filter(x=>x[1]).map(([k,v])=><div className="profile-fact" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
           {selected.profile.appearance&&<section className="profile-block"><h4>Ngoại hình</h4><p>{selected.profile.appearance}</p></section>}
@@ -130,13 +138,15 @@ function App() {
           {selected.profile.biography&&<section className="profile-block"><h4>Tiểu sử</h4><p>{selected.profile.biography}</p></section>}
           {!!selected.profile.relationships?.length&&<section className="profile-block"><h4>Quan hệ nhân vật</h4>{selected.profile.relationships.map((r,i)=><div className="relation-row" key={i}><b>{r.name}</b><span>{r.relation}</span>{r.description&&<p>{r.description}</p>}</div>)}</section>}
           {!!selected.profile.powers?.length&&<section className="profile-block"><h4>Sức mạnh & năng lực</h4>{selected.profile.powers.map((p,i)=><div className="relation-row" key={i}><b>{p.name}</b>{p.description&&<p>{p.description}</p>}</div>)}</section>}
-        </div>}<div className="detail-meta"><span>Được lưu trong {active.label}</span><span>{selected.canon_status||'Tư liệu'}</span></div><div className="comments"><h3><MessageCircle size={17}/> Bình luận</h3>{comments.map(c=><div className="comment" key={c.id}>{c.body}</div>)}{session?<form onSubmit={addComment} className="comment-form"><input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Viết bình luận..." maxLength={5000}/><button className="primary-btn" type="submit">Gửi</button></form>:<p className="muted">Đăng nhập để tham gia bình luận.</p>}</div></>:<div className="detail-empty"><Sparkles size={28}/><h3>Chọn một mục để khám phá</h3><p>Hồ sơ và ghi chép chi tiết sẽ được hiển thị tại đây.</p></div>}</section></div>
+        </div>}<div className="detail-meta"><span>Được lưu trong {active.label}</span><span>{selected.canon_status||'Tư liệu'}</span></div>{section!=='origins'&&<div className="comments"><h3><MessageCircle size={17}/> Bình luận</h3>{comments.map(c=><div className="comment" key={c.id}>{c.body}</div>)}{session?<form onSubmit={addComment} className="comment-form"><input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Viết bình luận..." maxLength={5000}/><button className="primary-btn" type="submit">Gửi</button></form>:<p className="muted">Đăng nhập để tham gia bình luận.</p>}</div>}</>:<div className="detail-empty"><Sparkles size={28}/><h3>Chọn một mục để khám phá</h3><p>Hồ sơ và ghi chép chi tiết sẽ được hiển thị tại đây.</p></div>}</section></div>
       <footer>© Tiedot · Devil’s Joy <span>Crafted as a home for stories</span></footer>
     </main>
     {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><form className="modal" onSubmit={authenticate} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setAuthOpen(false)}>×</button><span className="eyebrow">WELCOME TO TIEDOT</span><h2>{authMode==='in'?'Đăng nhập':'Tạo tài khoản'}</h2><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Mật khẩu<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary-btn full" disabled={busy}>{busy?'Đang xử lý...':authMode==='in'?'Đăng nhập':'Đăng ký'}</button><button type="button" className="text-btn switch" onClick={()=>setAuthMode(authMode==='in'?'up':'in')}>{authMode==='in'?'Chưa có tài khoản? Đăng ký':'Đã có tài khoản? Đăng nhập'}</button></form></div>}
     {editor&&<div className="modal-backdrop"><form className="modal editor-modal" onSubmit={saveItem}><button type="button" className="modal-close" onClick={()=>setEditor(false)}>×</button><span className="eyebrow">OWNER WORKSPACE</span><h2>{draft.id?'Chỉnh sửa hồ sơ':'Tạo mục mới'}</h2>{(fields[active.table]||[]).map(f=><label key={f.key}>{f.label}{f.key==='content'?<textarea rows="7" value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>:<input required={f.required} value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>}</label>)}
+      {section==='origins'&&<div className="character-editor"><div className="form-divider">NHÓM XUẤT THÂN</div><label>Phân loại<select value={draft.category||'other'} onChange={e=>setDraft({...draft,category:e.target.value})}><option value="universe">Vũ trụ / Thế giới</option><option value="royal_family">Hoàng gia / Gia tộc</option><option value="realm">Cõi / Giới</option><option value="organization">Tổ chức</option><option value="other">Khác</option></select></label><label>Nhóm cha (không bắt buộc)<select value={draft.parent_id||''} onChange={e=>setDraft({...draft,parent_id:e.target.value||null})}><option value="">Không có</option>{origins.filter(o=>o.id!==draft.id).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label></div>}
       {section==='characters'&&<div className="character-editor">
         <div className="form-divider">THÔNG TIN NHÂN VẬT</div>
+        <label>Nơi xuất thân<select value={draft.origin_id||''} onChange={e=>setDraft({...draft,origin_id:e.target.value||null})}><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select><small className="field-hint">Chưa có nhóm phù hợp? Tạo nhóm trong mục “Xuất thân” trước nhé.</small></label>
         <div className="form-two"><label>Tuổi<input value={characterExtra.age} onChange={e=>setCharacterExtra({...characterExtra,age:e.target.value})} placeholder="Ví dụ: 12 tuổi"/></label><label>Gia tộc<input value={characterExtra.clan} onChange={e=>setCharacterExtra({...characterExtra,clan:e.target.value})} placeholder="Tên gia tộc"/></label></div>
         <label>Tước vị / Chức vụ<input value={characterExtra.rank} onChange={e=>setCharacterExtra({...characterExtra,rank:e.target.value})} placeholder="Ví dụ: Hoàng đế phương Tây"/></label>
         <label>Dòng dõi ma linh<input value={characterExtra.demon_lineage} onChange={e=>setCharacterExtra({...characterExtra,demon_lineage:e.target.value})} placeholder="Để trống nếu không áp dụng"/></label>
