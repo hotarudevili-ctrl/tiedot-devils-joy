@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2, ImagePlus } from 'lucide-react';
+import { BookOpen, Users, Map, Sparkles, Search, Plus, LogIn, LogOut, MessageCircle, Shield, Menu, X, ChevronRight, Globe2, ImagePlus, FileText, ShieldCheck, Copyright } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
 import BackupManager from './BackupManager';
 import './style.css';
@@ -46,7 +46,9 @@ function App() {
   const [comments,setComments]=useState([]);
   const [comment,setComment]=useState('');
   const [mobileNav,setMobileNav]=useState(false);
+  const [legalOpen,setLegalOpen]=useState(false);
   const active=sections.find(s=>s.id===section) || sections[0];
+  const pageTitle=legalOpen?'Bản quyền & Quy định sử dụng':active.label;
   const owner=isOwner;
 
   useEffect(()=>{
@@ -78,7 +80,7 @@ function App() {
     });
     return ()=>{active=false;subscription.unsubscribe();};
   },[]);
-  useEffect(()=>{loadItems();if(section!=='characters'||!pendingCharacterId)setSelected(null);},[section]);
+  useEffect(()=>{if(!legalOpen){loadItems();if(section!=='characters'||!pendingCharacterId)setSelected(null);}},[section,legalOpen]);
   useEffect(()=>{if(section!=='characters'||!pendingCharacterId||!supabase)return;let cancelled=false;(async()=>{const {data,error}=await supabase.from('characters').select('*, origin:origins(name,category), location:locations(name,region)').eq('id',pendingCharacterId).single();if(cancelled)return;if(error){setNotice('Không mở được hồ sơ nhân vật: '+error.message);return;}setSelected(data);setPendingCharacterId(null);})();return()=>{cancelled=true;};},[section,pendingCharacterId]);
   useEffect(()=>{loadOrigins();loadLocations();},[]);
   useEffect(()=>{if(selected)loadComments(selected.id);if(section==='locations'&&selected?.id)loadCharactersAtLocation(selected.id);else setCharactersAtLocation([]);},[selected,section]);
@@ -140,16 +142,38 @@ function App() {
     <aside className={`sidebar ${mobileNav?'open':''}`}>
       <div className="brand"><div className="brand-mark"><Sparkles size={21}/></div><div><b>TIEDOT</b><small>DEVIL’S JOY ARCHIVE</small></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="world-label">WORLD DATABASE</div>
-      <nav>{sections.map(s=><button key={s.id} className={section===s.id?'nav-item active':'nav-item'} onClick={()=>{setSection(s.id);setMobileNav(false);}}><s.icon size={18}/><span>{s.label}</span><ChevronRight size={15}/></button>)}</nav>
+      <nav>{sections.map(s=><button key={s.id} className={!legalOpen&&section===s.id?'nav-item active':'nav-item'} onClick={()=>{setLegalOpen(false);setSection(s.id);setMobileNav(false);}}><s.icon size={18}/><span>{s.label}</span><ChevronRight size={15}/></button>)}<button className={legalOpen?'nav-item active':'nav-item'} onClick={()=>{setLegalOpen(true);setMobileNav(false);}}><FileText size={18}/><span>Bản quyền</span><ChevronRight size={15}/></button></nav>
       <div className="sidebar-bottom"><div className="status-dot"/> <span>THE ARCHIVE IS OPEN</span><small>Version 1.0 · Devil’s Joy</small></div>
     </aside>
     {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Đóng menu"/>}
     <main className="main">
-      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {active.label}</div><div className="account"><BackupManager supabase={supabase} owner={owner}/>{session?<><span className="user-email">{session.user.email}</span>{owner&&<span className="owner-label">OWNER</span>}<button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
-      <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {active.label}</h1><p>{active.subtitle}. Một nơi để lưu giữ mọi mảnh ghép của thế giới.</p><div className="hero-rule"/></section>
+      <header className="topbar"><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Tiedot <span>/</span> {pageTitle}</div><div className="account"><BackupManager supabase={supabase} owner={owner}/>{session?<><span className="user-email">{session.user.email}</span>{owner&&<span className="owner-label">OWNER</span>}<button className="icon-btn" title="Đăng xuất" onClick={signOut}><LogOut size={17}/></button></>:<button className="login-btn" onClick={()=>setAuthOpen(true)}><LogIn size={16}/> Đăng nhập</button>}</div></header>
+      <section className="hero"><div className="eyebrow"><span/> PERSONAL WORLD ARCHIVE</div><h1>Devil’s Joy <i>—</i> {pageTitle}</h1><p>{legalOpen?'Thông tin tác giả, quyền tác giả và cách sử dụng tư liệu trong kho lưu trữ.':active.subtitle+'. Một nơi để lưu giữ mọi mảnh ghép của thế giới.'}</p><div className="hero-rule"/></section>
       {!isSupabaseConfigured&&<div className="notice warning">Cần cấu hình biến môi trường Supabase trước khi dữ liệu trực tuyến hoạt động.</div>}
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
-      <div className="toolbar"><div className="toolbar-filters"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{section==='characters'&&<select className="origin-filter" value={originFilter} onChange={e=>setOriginFilter(e.target.value)}><option value="all">Tất cả xuất thân</option><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}</div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
+      {legalOpen?<section className="legal-page">
+        <div className="legal-intro"><div className="legal-mark"><Copyright size={25}/></div><div><span className="eyebrow">AUTHOR & COPYRIGHT</span><h2>Devil’s Joy</h2><p>Tác giả: <strong>Tiểu Hotaru</strong></p></div></div>
+        <section className="legal-card"><div className="legal-card-heading"><ShieldCheck size={19}/><h3>Thông báo bản quyền</h3></div>
+          <p><strong>© 2026 Tiểu Hotaru — Devil’s Joy. All rights reserved.</strong></p>
+          <p>Devil’s Joy là dự án sáng tác độc lập của tác giả sử dụng bút danh Tiểu Hotaru. Các nội dung do tác giả trực tiếp sáng tạo và thể hiện trong dự án — bao gồm văn bản truyện, hồ sơ nhân vật, thế giới quan, lịch sử, bản đồ, thiết kế và tranh minh họa — được bảo hộ theo quy định pháp luật về quyền tác giả hiện hành, trong phạm vi quyền thuộc về tác giả.</p>
+          <p>Thông báo này không khẳng định quyền sở hữu đối với tài sản, tư liệu hoặc thành phần của bên thứ ba được sử dụng hợp pháp trong dự án.</p>
+        </section>
+        <section className="legal-card"><div className="legal-card-heading"><FileText size={19}/><h3>Quy định sử dụng nội dung</h3></div>
+          <ol className="legal-rules">
+            <li><strong>Không tự nhận là tác giả:</strong> Không được trình bày nội dung, nhân vật, thiết kế hoặc tư liệu sáng tạo của Devil’s Joy như sản phẩm do mình tạo ra.</li>
+            <li><strong>Không sao chép hoặc đăng lại:</strong> Không sao chép đáng kể, phát hành lại hoặc phân phối nội dung của dự án trên nền tảng khác khi chưa có sự cho phép của chủ thể quyền tương ứng.</li>
+            <li><strong>Không sử dụng thương mại khi chưa được phép:</strong> Không khai thác văn bản, hình minh họa, thiết kế hoặc tài sản sáng tạo thuộc Devil’s Joy cho mục đích thương mại nếu chưa được cho phép bằng văn bản.</li>
+            <li><strong>Trích dẫn có ghi nguồn:</strong> Việc trích dẫn ngắn cho mục đích bình luận, giới thiệu hoặc nghiên cứu phải tuân thủ các ngoại lệ và điều kiện theo pháp luật; cần ghi rõ nguồn và không thay thế việc khai thác tác phẩm gốc.</li>
+            <li><strong>Xin phép trước khi chuyển thể:</strong> Việc chuyển thể, phóng tác, dịch thuật hoặc tạo sản phẩm phái sinh từ nội dung được bảo hộ cần có sự đồng ý của chủ thể quyền, trừ trường hợp pháp luật có quy định ngoại lệ.</li>
+          </ol>
+        </section>
+        <section className="legal-card"><div className="legal-card-heading"><ShieldCheck size={19}/><h3>Phạm vi và lưu ý</h3></div>
+          <p>Ý tưởng, chủ đề, phương pháp hoặc khái niệm chung không tự động trở thành đối tượng độc quyền của quyền tác giả. Quyền tác giả bảo hộ cách thể hiện cụ thể của tác phẩm theo quy định pháp luật.</p>
+          <p>Nếu bạn muốn xin phép sử dụng nội dung, vui lòng liên hệ tác giả qua kênh liên hệ chính thức được công bố cùng dự án. Việc xem hoặc truy cập Tiedot không đồng nghĩa với việc được chuyển giao quyền sở hữu hay quyền sử dụng nội dung.</p>
+          <p className="legal-note">Trang này cung cấp thông tin và quy tắc sử dụng của dự án; không thay thế tư vấn pháp lý hoặc giấy chứng nhận đăng ký quyền tác giả.</p>
+        </section>
+        <p className="legal-signature">Được sáng tạo và lưu giữ bởi <strong>Tiểu Hotaru</strong>.</p>
+      </section>:<>      <div className="toolbar"><div className="toolbar-filters"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Tìm trong ${active.label.toLowerCase()}...`}/></div>{section==='characters'&&<select className="origin-filter" value={originFilter} onChange={e=>setOriginFilter(e.target.value)}><option value="all">Tất cả xuất thân</option><option value="">Chưa phân nhóm</option>{origins.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}</div>{owner&&<button className="primary-btn" onClick={startNew}><Plus size={17}/> Thêm mới</button>}</div>
       <div className="content-grid"><section className="list-panel"><div className="panel-heading"><div><span className="eyebrow">CATALOGUE</span><h2>{active.label}</h2></div><span className="count">{filtered.length} mục</span></div>
         {filtered.length===0?<div className="empty"><div className="empty-icon"><BookOpen/></div><h3>Trang lưu trữ còn đang chờ</h3><p>Những câu chuyện đầu tiên sẽ xuất hiện tại đây.</p></div>:<div className="item-list">{filtered.map(item=><button key={item.id} className={selected?.id===item.id?'item-card selected':'item-card'} onClick={()=>setSelected(item)}>{section==='characters'&&item.avatar_url?<img className="character-thumb" src={item.avatar_url} alt=""/>:<span className="item-symbol"><Sparkles size={16}/></span>}<span className="item-copy"><b>{item.name||item.title}</b><small>{section==='characters'?(item.origin?.name||item.title||item.summary||'Chưa phân nhóm xuất thân'):section==='locations'?(item.origin?.name||item.region||'Chưa gắn với thế giới'):item.title&&item.name?item.title:(item.region||item.category||item.summary||item.description||'Chưa có mô tả')}</small></span><ChevronRight size={17}/></button>)}</div>}
       </section>
@@ -168,7 +192,8 @@ function App() {
           {!!selected.profile.relationships?.length&&<section className="profile-block"><h4>Quan hệ nhân vật</h4>{selected.profile.relationships.map((r,i)=><div className="relation-row" key={i}><b>{r.name}</b><span>{r.relation}</span>{r.description&&<p>{r.description}</p>}</div>)}</section>}
           {!!selected.profile.powers?.length&&<section className="profile-block"><h4>Sức mạnh & năng lực</h4>{selected.profile.powers.map((p,i)=><div className="relation-row" key={i}><b>{p.name}</b>{p.description&&<p>{p.description}</p>}</div>)}</section>}
         </div>}<div className="detail-meta"><span>Được lưu trong {active.label}</span><span>{selected.canon_status||'Tư liệu'}</span></div>{section!=='origins'&&<div className="comments"><h3><MessageCircle size={17}/> Bình luận</h3>{comments.map(c=><div className="comment" key={c.id}>{c.body}</div>)}{session?<form onSubmit={addComment} className="comment-form"><input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Viết bình luận..." maxLength={5000}/><button className="primary-btn" type="submit">Gửi</button></form>:<p className="muted">Đăng nhập để tham gia bình luận.</p>}</div>}</>:<div className="detail-empty"><Sparkles size={28}/><h3>Chọn một mục để khám phá</h3><p>Hồ sơ và ghi chép chi tiết sẽ được hiển thị tại đây.</p></div>}</section></div>
-      <footer>© Tiedot · Devil’s Joy <span>Crafted as a home for stories</span></footer>
+</>}
+      <footer><span>© 2026 Tiểu Hotaru · Devil’s Joy</span><span>Crafted as a home for stories</span></footer>
     </main>
     {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><form className="modal" onSubmit={authenticate} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setAuthOpen(false)}>×</button><span className="eyebrow">WELCOME TO TIEDOT</span><h2>{authMode==='in'?'Đăng nhập':'Tạo tài khoản'}</h2><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Mật khẩu<input type="password" minLength="8" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary-btn full" disabled={busy}>{busy?'Đang xử lý...':authMode==='in'?'Đăng nhập':'Đăng ký'}</button><button type="button" className="text-btn switch" onClick={()=>setAuthMode(authMode==='in'?'up':'in')}>{authMode==='in'?'Chưa có tài khoản? Đăng ký':'Đã có tài khoản? Đăng nhập'}</button></form></div>}
     {editor&&<div className="modal-backdrop"><form className="modal editor-modal" onSubmit={saveItem}><button type="button" className="modal-close" onClick={()=>setEditor(false)}>×</button><span className="eyebrow">OWNER WORKSPACE</span><h2>{draft.id?'Chỉnh sửa hồ sơ':'Tạo mục mới'}</h2>{(fields[active.table]||[]).map(f=><label key={f.key}>{f.label}{f.key==='content'?<textarea rows="7" value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>:<input required={f.required} value={draft[f.key]||''} onChange={e=>setDraft({...draft,[f.key]:e.target.value})}/>}</label>)}
