@@ -49,3 +49,23 @@
 
 /* Clickable character links in a location profile */
 .related-character-link{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:1px solid transparent;color:inherit;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}.related-character-link:hover,.related-character-link:focus-visible{background:#a77bd51a;border-color:#b99be866;outline:none}.related-character-copy{display:flex;align-items:center;flex-wrap:wrap;gap:9px;min-width:0}.related-character-copy b{font-size:12px;color:#eee4f7}.related-character-copy span{font-size:11px;color:#c4a5e8}.related-character-link>svg{flex:none;color:#b99be8}
+
+
+/* Copyright and usage policy page */
+.legal-page{max-width:920px;margin:28px auto 12px;display:grid;gap:16px}
+.legal-intro{display:flex;align-items:center;gap:16px;padding:22px 24px;border:1px solid #b99be844;border-radius:14px;background:linear-gradient(120deg,#a77bd51b,#ffffff04)}
+.legal-mark{width:52px;height:52px;display:grid;place-items:center;flex:none;border:1px solid #b99be866;border-radius:14px;background:#a77bd51b;color:#d9baff}
+.legal-intro h2{font:500 28px 'Playfair Display',serif;margin:5px 0}
+.legal-intro p{margin:0;color:#b9a9c8;font-size:12px}
+.legal-intro strong{color:#eadcf8}
+.legal-card{padding:22px 24px;border:1px solid #ffffff18;border-radius:13px;background:#ffffff05}
+.legal-card-heading{display:flex;align-items:center;gap:10px;color:#c9a6f0;margin-bottom:14px}
+.legal-card-heading h3{font:600 15px 'DM Sans',sans-serif;color:#e7dcef;margin:0}
+.legal-card p{font-size:12px;line-height:1.85;color:#b8adbf;margin:10px 0}
+.legal-rules{padding-left:20px;margin:8px 0;color:#b8adbf;font-size:12px;line-height:1.85}
+.legal-rules li{padding:5px 0 5px 4px}
+.legal-rules strong{color:#e5d8f0}
+.legal-note{border-top:1px solid #ffffff15;padding-top:12px!important;color:#9589a5!important;font-size:10px!important}
+.legal-signature{text-align:right;color:#9589a5;font-size:11px;padding:4px 8px 20px}
+.legal-signature strong{color:#d9c2f0}
+@media(max-width:480px){.legal-intro,.legal-card{padding:18px}.legal-intro h2{font-size:24px}}
