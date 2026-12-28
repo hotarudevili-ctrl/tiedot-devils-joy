@@ -25,6 +25,7 @@ function App() {
   const [origins,setOrigins]=useState([]);
   const [locations,setLocations]=useState([]);
   const [charactersAtLocation,setCharactersAtLocation]=useState([]);
+  const [pendingCharacterId,setPendingCharacterId]=useState(null);
   const [locationExtra,setLocationExtra]=useState({climate:'',terrain:'',architecture:'',landmarks:'',culture:'',history:''});
   const [originFilter,setOriginFilter]=useState('all');
   const [selected,setSelected]=useState(null);
@@ -77,7 +78,8 @@ function App() {
     });
     return ()=>{active=false;subscription.unsubscribe();};
   },[]);
-  useEffect(()=>{loadItems();setSelected(null);},[section]);
+  useEffect(()=>{loadItems();if(section!=='characters'||!pendingCharacterId)setSelected(null);},[section]);
+  useEffect(()=>{if(section!=='characters'||!pendingCharacterId||!supabase)return;let cancelled=false;(async()=>{const {data,error}=await supabase.from('characters').select('*, origin:origins(name,category), location:locations(name,region)').eq('id',pendingCharacterId).single();if(cancelled)return;if(error){setNotice('Không mở được hồ sơ nhân vật: '+error.message);return;}setSelected(data);setPendingCharacterId(null);})();return()=>{cancelled=true;};},[section,pendingCharacterId]);
   useEffect(()=>{loadOrigins();loadLocations();},[]);
   useEffect(()=>{if(selected)loadComments(selected.id);if(section==='locations'&&selected?.id)loadCharactersAtLocation(selected.id);else setCharactersAtLocation([]);},[selected,section]);
   async function loadItems(){
@@ -89,6 +91,7 @@ function App() {
   async function loadOrigins(){if(!supabase)return;const {data,error}=await supabase.from('origins').select('id,name,category,parent_id').order('name');if(!error)setOrigins(data||[]);}
   async function loadLocations(){if(!supabase)return;const {data,error}=await supabase.from('locations').select('id,name,region,origin_id').order('name');if(!error)setLocations(data||[]);}
   async function loadCharactersAtLocation(id){if(!supabase)return;const {data,error}=await supabase.from('characters').select('id,name,title,avatar_url').eq('location_id',id).order('name');if(!error)setCharactersAtLocation(data||[]);}
+  function openRelatedCharacter(id){setSearch('');setPendingCharacterId(id);setSection('characters');setMobileNav(false);}
   async function loadComments(id){
     if(!supabase||section==='origins')return;
     const {data,error}=await supabase.from('comments').select('*').eq('target_type',section==='lore'?'lore':section.slice(0,-1)).eq('target_id',id).order('created_at',{ascending:true});
@@ -155,7 +158,7 @@ function App() {
         {section==='characters'&&selected.location&&<div className="origin-chip"><Map size={14}/> Địa điểm: <b>{selected.location.name}</b>{selected.location.region&&<small>{selected.location.region}</small>}</div>}
         {section==='locations'&&selected.origin&&<div className="origin-chip"><Globe2 size={14}/> Thuộc: <b>{selected.origin.name}</b></div>}
         {section==='locations'&&selected.details&&<div className="profile-sections">{[['Khí hậu',selected.details.climate],['Địa hình',selected.details.terrain],['Kiến trúc',selected.details.architecture],['Địa danh nổi bật',selected.details.landmarks],['Văn hóa & cư dân',selected.details.culture],['Lịch sử',selected.details.history]].filter(x=>x[1]).map(([heading,value])=><section className="profile-block" key={heading}><h4>{heading}</h4><p>{value}</p></section>)}</div>}
-        {section==='locations'&&<section className="profile-block"><h4>NHÂN VẬT LIÊN QUAN · {charactersAtLocation.length}</h4>{charactersAtLocation.length?charactersAtLocation.map(c=><div className="relation-row" key={c.id}><b>{c.name}</b>{c.title&&<span>{c.title}</span>}</div>):<p>Chưa có nhân vật nào được gắn với địa điểm này.</p>}</section>}
+        {section==='locations'&&<section className="profile-block"><h4>NHÂN VẬT LIÊN QUAN · {charactersAtLocation.length}</h4>{charactersAtLocation.length?charactersAtLocation.map(c=><button type="button" className="relation-row related-character-link" key={c.id} onClick={()=>openRelatedCharacter(c.id)}><span className="related-character-copy"><b>{c.name}</b>{c.title&&<span>{c.title}</span>}</span><ChevronRight size={16}/></button>):<p>Chưa có nhân vật nào được gắn với địa điểm này.</p>}</section>}
         {section==='origins'&&<div className="profile-block"><h4>PHÂN LOẠI</h4><p>{selected.category||'Chưa phân loại'}</p></div>}
         {section==='characters'&&selected.profile&&<div className="profile-sections">
           <div className="profile-facts">{[['Tuổi',selected.profile.age],['Gia tộc',selected.profile.clan],['Tước vị / Chức vụ',selected.profile.rank],['Dòng dõi ma linh',selected.profile.demon_lineage],['Dòng dõi thiên linh',selected.profile.celestial_lineage]].filter(x=>x[1]).map(([k,v])=><div className="profile-fact" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
